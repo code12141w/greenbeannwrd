@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OSINT</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+  body, html { margin:0; padding:0; height:100%; background:transparent; color:#fff; font-family:'Roboto', sans-serif; overflow:hidden; }
+  #container { 
+    position:absolute; top:50%; left:50%; transform:translate(-50%, -50%);
+    width:650px; max-height:90vh; background:rgba(15,15,25,0.95); border-radius:15px;
+    backdrop-filter: blur(10px); border:1px solid rgba(0,150,255,0.4); padding:25px; box-shadow:0 0 30px rgba(0,150,255,0.6);
+    display:none; flex-direction:column;
+  }
+  #header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; font-size:24px; font-weight:700; }
+  #path { color:#00ff88; text-shadow:0 0 8px #00ff88; }
+  #username { color:#ff00ff; text-shadow:0 0 8px #ff00ff; }
+  #categories { display:flex; gap:12px; flex-wrap:wrap; margin-bottom:20px; }
+  .category { padding:8px 20px; background:rgba(255,255,255,0.08); border-radius:8px; transition:all 0.3s; }
+  .category.active { background:#0066ff; box-shadow:0 0 15px #0066ff; }
+  #menu { flex:1; overflow-y:auto; padding-right:10px; }
+  .item { 
+    padding:14px 18px; margin:4px 0; border-radius:8px; display:flex; justify-content:space-between; align-items:center;
+    transition:all 0.25s; cursor:default; position:relative;
+  }
+  .item.hovered { background: linear-gradient(90deg, #0066ff44, #8800ff33); transform:scale(1.02); box-shadow:0 0 15px #0066ff; }
+  .item.checkbox::before { content:"[ ]"; margin-right:12px; font-size:18px; }
+  .item.checkbox.checked::before { content:"[✓]"; color:#00ff88; }
+  .item.subMenu .right::after { content:">"; margin-left:10px; color:#888; }
+  .item.divider { justify-content:center; color:#666; font-style:italic; border-bottom:1px solid #333; padding:10px; }
+  .scrollable .right { color:#ffff00; font-weight:bold; }
+  .slider-container { flex:1; margin:0 15px; display:flex; align-items:center; }
+  .slider-bar { flex:1; height:6px; background:#333; border-radius:3px; position:relative; }
+  .slider-fill { height:100%; background: linear-gradient(90deg, #00ff88, #0066ff); border-radius:3px; }
+  .slider-knob { position:absolute; top:-6px; width:18px; height:18px; background:#fff; border-radius:50%; box-shadow:0 0 10px #fff; }
+  #info-panel { margin-top:20px; padding:15px; background:rgba(0,0,0,0.5); border-radius:10px; display:none; }
+  #info-panel.active { display:block; }
+  #info-panel div { margin:6px 0; }
+  #notifications { position:fixed; bottom:30px; left:30px; display:flex; flex-direction:column-reverse; gap:10px; z-index:999; }
+  .notif { 
+    padding:14px 24px; border-radius:10px; min-width:300px; box-shadow:0 0 15px rgba(0,0,0,0.5);
+    animation:slide 0.4s ease-out;
+  }
+  .notif.success { background:#00aa00; }
+  .notif.error { background:#aa0000; }
+  .notif.info { background:#0066ff; }
+  @keyframes slide { from {transform:translateX(-400px); opacity:0; } to {transform:translateX(0); opacity:1; } }
+  #freecam { 
+    position:fixed; bottom:0; left:0; width:100%; background:rgba(0,0,0,0.9); padding:15px 0;
+    display:none; align-items:center; justify-content:space-evenly; border-top:1px solid #0066ff;
+  }
+  .fc-section { text-align:center; }
+  .fc-title { color:#00ff88; margin-bottom:8px; font-weight:bold; }
+  .fc-current { color:#ffff00; font-size:18px; }
+  #keyboard { 
+    position:fixed; top:50%; left:50%; transform:translate(-50%, -50%);
+    background:rgba(10,10,20,0.97); padding:30px 50px; border-radius:15px; border:2px solid #0066ff;
+    box-shadow:0 0 30px #0066ff; display:none; text-align:center;
+  }
+  #kb-title { font-size:22px; margin-bottom:15px; color:#00ff88; }
+  #kb-input { 
+    background:transparent; border:none; border-bottom:3px solid #0066ff; color:white; font-size:28px; text-align:center; width:100%; outline:none;
+  }
+</style>
+</head>
+<body>
+
+<div id="container">
+  <div id="header">
+    <div id="path">OSINT</div>
+    <div id="username"></div>
+  </div>
+  <div id="categories"></div>
+  <div id="menu"></div>
+  <div id="info-panel"></div>
+</div>
+
+<div id="notifications"></div>
+
+<div id="freecam">
+  <div class="fc-section">
+    <div class="fc-title">Weapon</div>
+    <div class="fc-current" id="fc-weapon">Pistol</div>
+  </div>
+  <div class="fc-section">
+    <div class="fc-title">Vehicle</div>
+    <div class="fc-current" id="fc-vehicle">Adder</div>
+  </div>
+  <div class="fc-section">
+    <div class="fc-title">Action</div>
+    <div class="fc-current" id="fc-action">Default</div>
+  </div>
+</div>
+
+<div id="keyboard">
+  <div id="kb-title">Input</div>
+  <input id="kb-input" type="text" readonly>
+</div>
+
+<script>
+  const container = document.getElementById('container');
+  const pathEl = document.getElementById('path');
+  const usernameEl = document.getElementById('username');
+  const categoriesEl = document.getElementById('categories');
+  const menuEl = document.getElementById('menu');
+  const infoPanel = document.getElementById('info-panel');
+  const notifsEl = document.getElementById('notifications');
+  const freecamEl = document.getElementById('freecam');
+  const fcWeapon = document.getElementById('fc-weapon');
+  const fcVehicle = document.getElementById('fc-vehicle');
+  const kbEl = document.getElementById('keyboard');
+  const kbTitle = document.getElementById('kb-title');
+  const kbInput = document.getElementById('kb-input');
+
+  const WEAPONS = ["AP Pistol", "Pistol", "SMG", "Assault Rifle", "RPG", "Perm Kill", "Airstrike Rocket"];
+  const VEHICLES = ["Adder", "Zentorno", "Comet", "Banshee", "Trash", "Dump"];
+  const ACTIONS = ["Default", "Teleport", "Shoot Weapon", "Kick from Vehicle", "Hijack Vehicle", "Delete Vehicle"];
+
+  let currentElements = [];
+
+  function updatePath(path=[]) {
+    pathEl.innerText = path.length ? path.join(' > ') : 'OSINT';
+  }
+
+  function updateCategories(cats, activeIdx) {
+    categoriesEl.innerHTML = '';
+    if (!cats || !cats.length) return;
+    cats.forEach((cat, i) => {
+      let div = document.createElement('div');
+      div.className = 'category' + (i === activeIdx ? ' active' : '');
+      div.innerText = cat.label || 'Category';
+      categoriesEl.appendChild(div);
+    });
+  }
+
+  function renderItem(el) {
+    let div = document.createElement('div');
+    div.className = 'item ' + (el.type || '');
+    if (el.disabled) div.style.opacity = '0.5';
+
+    let left = el.label || '';
+    let right = '';
+
+    if (el.type === 'checkbox' || el.type === 'slider-checkbox' || el.type === 'scrollable-checkbox') {
+      div.classList.add(el.checked ? 'checked' : '');
+    }
+    if (el.type === 'subMenu') right = '>';
+    if (el.type === 'scrollable' || el.type === 'scrollable-checkbox') {
+      right = el.values && el.values.length ? el.values[(el.value || 1)-1] : '';
+    }
+    if (el.type === 'slider' || el.type === 'slider-checkbox') {
+      let val = el.value ?? el.min ?? 0;
+      right = Number(val).toFixed(2);
+
+      let slider = document.createElement('div');
+      slider.className = 'slider-container';
+      let bar = document.createElement('div');
+      bar.className = 'slider-bar';
+      let fill = document.createElement('div');
+      fill.className = 'slider-fill';
+      let percent = ((val - (el.min || 0)) / ((el.max || 100) - (el.min || 0))) * 100;
+      fill.style.width = percent + '%';
+      let knob = document.createElement('div');
+      knob.className = 'slider-knob';
+      knob.style.left = `left: ${percent}%`;
+      bar.append(fill, knob);
+      slider.append(bar);
+      div.appendChild(slider);
+    }
+
+    div.innerHTML = `<span class="left">${left}</span><span class="right">${right}</span>`;
+    return div;
+  }
+
+  function updateElements(elements, hoveredIdx) {
+    currentElements = elements || [];
+    menuEl.innerHTML = '';
+    currentElements.forEach((el, i) => {
+      let item = renderItem(el);
+      if (i === hoveredIdx) item.classList.add('hovered');
+      menuEl.appendChild(item);
+    });
+  }
+
+  function updateHover(index) {
+    document.querySelectorAll('.item').forEach((it, i) => it.classList.toggle('hovered', i === index));
+    
+    infoPanel.classList.remove('active');
+    infoPanel.innerHTML = '';
+    if (index !== undefined && currentElements[index]?.metaData) {
+      let html = '';
+      currentElements[index].metaData.forEach(m => {
+        html += `<div style="color:${m.color || '#fff'}">${m.key}: ${m.value}</div>`;
+      });
+      infoPanel.innerHTML = html;
+      infoPanel.classList.add('active');
+    }
+  }
+
+  function showNotification(type, title, desc, duration=4000) {
+    let div = document.createElement('div');
+    div.className = `notif ${type}`;
+    div.innerHTML = `<strong>${title}</strong><br>${desc}`;
+    notifsEl.appendChild(div);
+    setTimeout(() => div.remove(), duration);
+  }
+
+  function updateFreecam(visible, weaponIdx=1, vehicleIdx=1) {
+    freecamEl.style.display = visible ? 'flex' : 'none';
+    if (visible) {
+      fcWeapon.innerText = WEAPONS[weaponIdx - 1] || WEAPONS[0];
+      fcVehicle.innerText = VEHICLES[vehicleIdx - 1] || VEHICLES[0];
+      // Action is not sent by Lua yet, so we just show the last known or default
+    }
+  }
+
+  function updateKeyboard(visible, title='', value='') {
+    kbEl.style.display = visible ? 'block' : 'none';
+    if (visible) {
+      kbTitle.innerText = title;
+      kbInput.value = value;
+    }
+  }
+
+  window.addEventListener('message', e => {
+    let d = e.data;
+    if (!d?.action) return;
+
+    if (d.action === 'showUI') {
+      container.style.display = d.visible ? 'flex' : 'none';
+      if (d.visible) {
+        updatePath(d.path);
+        usernameEl.innerText = d.username || 'OSINTBypass';
+        updateElements(d.elements, d.index);
+        updateCategories(d.categories, d.categoryIndex);
+      }
+    }
+    else if (d.action === 'updateElements') {
+      updatePath(d.path);
+      updateElements(d.elements, d.index);
+      updateCategories(d.categories, d.categoryIndex);
+    }
+    else if (d.action === 'keydown') updateHover(d.index);
+    else if (d.action === 'showNotification') showNotification(d.type, d.title, d.desc, d.duration);
+    else if (d.action === 'displayFreecam') updateFreecam(d.visible, d.weaponIndex, d.vehicleIndex);
+    else if (d.action === 'updateKeyboard') updateKeyboard(d.visible, d.title, d.value);
+  });
+</script>
+</body>
+</html>
